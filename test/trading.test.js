@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resetState } from '../src/store.js';
 import { findStock } from '../src/market.js';
-import { createTransactionStatement, getOrders, getPortfolio, moveCash, placeLimitOrder, placeOrder, processScheduledOrders } from '../src/trading.js';
+import { createTransactionStatement, getOrders, getPortfolio, getTransactions, moveCash, placeLimitOrder, placeOrder, processScheduledOrders } from '../src/trading.js';
 
 test('buying updates cash, quantity and average price', () => {
   resetState();
@@ -46,4 +46,16 @@ test('transaction statement exports CSV columns and executed transactions', () =
   assert.match(statement, /Transaction ID/);
   assert.match(statement, /"ITC"/);
   assert.match(statement, /"MARKET"/);
+});
+
+test('a profitable sale held under one year applies 15 percent STCG tax', () => {
+  resetState();
+  const stock = findStock('ITC');
+  placeOrder({ symbol: 'ITC', side: 'BUY', quantity: 1 });
+  stock.price += 100;
+  placeOrder({ symbol: 'ITC', side: 'SELL', quantity: 1 });
+  const transaction = getTransactions()[0];
+  assert.equal(transaction.realizedProfitLoss, 100);
+  assert.equal(transaction.shortTermCapitalGainsTax, 15);
+  assert.equal(transaction.netSettlement, stock.price - 15);
 });

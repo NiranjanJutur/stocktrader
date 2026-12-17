@@ -9,7 +9,7 @@ const STOCKS = [
   ['LT', 'Larsen & Toubro', 'Industrials', 3615],
   ['MARUTI', 'Maruti Suzuki', 'Automotive', 12100],
   ['SUNPHARMA', 'Sun Pharma', 'Healthcare', 1780]
-].map(([symbol, name, sector, price]) => ({ symbol, name, sector, price, previousClose: price }));
+].map(([symbol, name, sector, price]) => ({ symbol, name, sector, price, previousClose: price, dayOpen: price, circuitStatus: null }));
 
 const market = new Map(STOCKS.map((stock) => [stock.symbol, stock]));
 const candles = new Map(STOCKS.map((stock) => [stock.symbol, Array.from({ length: 30 }, (_, index) => {
@@ -26,7 +26,10 @@ export function getMarket() {
   return [...market.values()].map((stock) => ({
     ...stock,
     change: round(stock.price - stock.previousClose),
-    changePercent: round(((stock.price - stock.previousClose) / stock.previousClose) * 100)
+    changePercent: round(((stock.price - stock.previousClose) / stock.previousClose) * 100),
+    dayChangePercent: round(((stock.price - stock.dayOpen) / stock.dayOpen) * 100),
+    upperCircuit: round(stock.dayOpen * 1.1),
+    lowerCircuit: round(stock.dayOpen * 0.9)
   }));
 }
 
@@ -40,9 +43,15 @@ export function getCandles(symbol) {
 
 export function tickMarket() {
   for (const stock of market.values()) {
+    if (stock.circuitStatus) continue;
     const open = stock.price;
     const movement = (Math.random() - 0.48) * 0.012;
-    stock.price = round(Math.max(1, stock.price * (1 + movement)));
+    const nextPrice = round(Math.max(1, stock.price * (1 + movement)));
+    const upperCircuit = round(stock.dayOpen * 1.1);
+    const lowerCircuit = round(stock.dayOpen * 0.9);
+    if (nextPrice >= upperCircuit) { stock.price = upperCircuit; stock.circuitStatus = 'UPPER_CIRCUIT'; }
+    else if (nextPrice <= lowerCircuit) { stock.price = lowerCircuit; stock.circuitStatus = 'LOWER_CIRCUIT'; }
+    else stock.price = nextPrice;
     const series = candles.get(stock.symbol);
     series.push({ open, close: stock.price, high: round(Math.max(open, stock.price) * (1 + Math.random() * 0.003)), low: round(Math.min(open, stock.price) * (1 - Math.random() * 0.003)), timestamp: Date.now() });
     if (series.length > 50) series.shift();

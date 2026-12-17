@@ -16,6 +16,7 @@ function validateOrder(input) {
   const quantity = Number(input.quantity);
   const stock = findStock(symbol);
   if (!stock) throw new TradingError('Unknown stock symbol.');
+  if (stock.circuitStatus) throw new TradingError(`${symbol} is under ${stock.circuitStatus === 'UPPER_CIRCUIT' ? 'upper' : 'lower'} circuit. Trading is halted for the day.`);
   if (!['BUY', 'SELL'].includes(side)) throw new TradingError('side must be BUY or SELL.');
   if (!Number.isInteger(quantity) || quantity <= 0) throw new TradingError('quantity must be a positive whole number.');
   return { stock, symbol, side, quantity };
@@ -24,26 +25,30 @@ function validateOrder(input) {
 function executeOrder(state, order, stock, timestamp = new Date().toISOString()) {
   const price = stock.price;
   const value = round(price * order.quantity);
-  const holding = state.holdings[order.symbol] || { symbol: order.symbol, name: stock.name, sector: stock.sector, quantity: 0, averagePrice: 0 };
+  const holding = state.holdings[order.symbol] || { symbol: order.symbol, name: stock.name, sector: stock.sector, quantity: 0, averagePrice: 0, acquiredAt: timestamp };
   let realizedProfitLoss = 0;
+  let shortTermCapitalGainsTax = 0;
   if (order.side === 'BUY') {
     if (state.cash < value) throw new TradingError('Insufficient virtual cash.');
     const newQuantity = holding.quantity + order.quantity;
     holding.averagePrice = round(((holding.quantity * holding.averagePrice) + value) / newQuantity);
     holding.quantity = newQuantity;
+    holding.acquiredAt ??= timestamp;
     state.cash = round(state.cash - value);
     state.holdings[order.symbol] = holding;
   } else {
     if (holding.quantity < order.quantity) throw new TradingError('Insufficient shares to sell.');
     realizedProfitLoss = round((price - holding.averagePrice) * order.quantity);
-    state.cash = round(state.cash + value);
+    const heldForMs = new Date(timestamp).getTime() - new Date(holding.acquiredAt || timestamp).getTime();
+    shortTermCapitalGainsTax = heldForMs < 365 * 24 * 60 * 60 * 1000 ? round(Math.max(0, realizedProfitLoss) * 0.15) : 0;
+    state.cash = round(state.cash + value - shortTermCapitalGainsTax);
     state.realizedProfitLoss = round(state.realizedProfitLoss + realizedProfitLoss);
     holding.quantity -= order.quantity;
     if (holding.quantity === 0) delete state.holdings[order.symbol];
     else state.holdings[order.symbol] = holding;
   }
-  Object.assign(order, { name: stock.name, type: order.type || 'MARKET', price, value, status: 'EXECUTED', executedAt: timestamp, timestamp });
-  state.transactions.unshift({ ...order, realizedProfitLoss });
+  Object.assign(order, { name: stock.name, type: order.type || 'MARKET', price, value, status: 'EXECUTED', executedAt: timestamp, timestamp, realizedProfitLoss, shortTermCapitalGainsTax, netSettlement: round(order.side === 'SELL' ? value - shortTermCapitalGainsTax : value) });
+  state.transactions.unshift({ ...order });
   return order;
 }
 
@@ -106,9 +111,9 @@ export function getTransactions() { return loadState().transactions; }
 export function getCashMovements() { return loadState().cashMovements; }
 
 export function createTransactionStatement() {
-  const header = ['Transaction ID', 'Executed at', 'Side', 'Order type', 'Symbol', 'Company', 'Quantity', 'Price (INR)', 'Value (INR)', 'Realised P/L (INR)'];
+  const header = ['Transaction ID', 'Executed at', 'Side', 'Order type', 'Symbol', 'Company', 'Quantity', 'Price (INR)', 'Value (INR)', 'Realised P/L (INR)', 'STCG Tax at 15% (INR)', 'Net Settlement (INR)'];
   const escape = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-  const rows = getTransactions().map((transaction) => [transaction.id, transaction.executedAt || transaction.timestamp, transaction.side, transaction.type || 'MARKET', transaction.symbol, transaction.name, transaction.quantity, transaction.price, transaction.value, transaction.realizedProfitLoss].map(escape).join(','));
+  const rows = getTransactions().map((transaction) => [transaction.id, transaction.executedAt || transaction.timestamp, transaction.side, transaction.type || 'MARKET', transaction.symbol, transaction.name, transaction.quantity, transaction.price, transaction.value, transaction.realizedProfitLoss, transaction.shortTermCapitalGainsTax, transaction.netSettlement].map(escape).join(','));
   return [header.map(escape).join(','), ...rows].join('\n');
 }
 
