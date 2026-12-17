@@ -9,14 +9,22 @@ const STOCKS = [
   ['LT', 'Larsen & Toubro', 'Industrials', 3615],
   ['MARUTI', 'Maruti Suzuki', 'Automotive', 12100],
   ['SUNPHARMA', 'Sun Pharma', 'Healthcare', 1780]
-].map(([symbol, name, sector, price]) => ({ symbol, name, sector, price, previousClose: price, dayOpen: price, circuitStatus: null }));
+].map(([symbol, name, sector, price]) => ({
+  symbol, name, sector, price, previousClose: price, dayOpen: price,
+  circuitStatus: null, momentum: 0
+}));
 
 const market = new Map(STOCKS.map((stock) => [stock.symbol, stock]));
-const candles = new Map(STOCKS.map((stock) => [stock.symbol, Array.from({ length: 30 }, (_, index) => {
-  const open = round(stock.price * (1 + (Math.random() - 0.5) * 0.02));
-  const close = round(open * (1 + (Math.random() - 0.5) * 0.015));
-  return { open, close, high: round(Math.max(open, close) * 1.004), low: round(Math.min(open, close) * 0.996), timestamp: Date.now() - (30 - index) * 3000 };
-})]));
+const candles = new Map(STOCKS.map((stock) => {
+  let price = stock.price * 0.996;
+  const history = Array.from({ length: 30 }, (_, index) => {
+    const open = round(price);
+    price *= 1 + (Math.random() - 0.5) * 0.0016;
+    const close = round(price);
+    return { open, close, high: round(Math.max(open, close) * 1.0007), low: round(Math.min(open, close) * 0.9993), timestamp: Date.now() - (30 - index) * 3000 };
+  });
+  return [stock.symbol, history];
+}));
 
 function round(value) {
   return Math.round(value * 100) / 100;
@@ -45,15 +53,19 @@ export function tickMarket() {
   for (const stock of market.values()) {
     if (stock.circuitStatus) continue;
     const open = stock.price;
-    const movement = (Math.random() - 0.48) * 0.012;
-    const nextPrice = round(Math.max(1, stock.price * (1 + movement)));
+    // Keep a small, decaying direction between ticks.  The pull toward the
+    // day open prevents mock prices from drifting unrealistically fast.
+    const distanceFromOpen = (stock.price - stock.dayOpen) / stock.dayOpen;
+    const shock = (Math.random() - 0.5) * 0.0006;
+    stock.momentum = Math.max(-0.0012, Math.min(0.0012, stock.momentum * 0.72 + shock - distanceFromOpen * 0.025));
+    const nextPrice = round(Math.max(1, stock.price * (1 + stock.momentum)));
     const upperCircuit = round(stock.dayOpen * 1.1);
     const lowerCircuit = round(stock.dayOpen * 0.9);
     if (nextPrice >= upperCircuit) { stock.price = upperCircuit; stock.circuitStatus = 'UPPER_CIRCUIT'; }
     else if (nextPrice <= lowerCircuit) { stock.price = lowerCircuit; stock.circuitStatus = 'LOWER_CIRCUIT'; }
     else stock.price = nextPrice;
     const series = candles.get(stock.symbol);
-    series.push({ open, close: stock.price, high: round(Math.max(open, stock.price) * (1 + Math.random() * 0.003)), low: round(Math.min(open, stock.price) * (1 - Math.random() * 0.003)), timestamp: Date.now() });
+    series.push({ open, close: stock.price, high: round(Math.max(open, stock.price) * (1 + Math.random() * 0.0007)), low: round(Math.min(open, stock.price) * (1 - Math.random() * 0.0007)), timestamp: Date.now() });
     if (series.length > 50) series.shift();
   }
   return getMarket();

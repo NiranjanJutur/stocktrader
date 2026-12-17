@@ -18,7 +18,12 @@ app.get('/api/market/:symbol/candles', (req, res) => {
   return res.json({ candles });
 });
 app.get('/api/portfolio', (_req, res) => res.json(getPortfolio()));
-app.get('/api/orders', (_req, res) => res.json({ orders: getOrders() }));
+// A serverless instance may sleep between timer ticks. Processing here means
+// an open dashboard still executes due scheduled orders reliably on refresh.
+app.get('/api/orders', (_req, res) => {
+  processScheduledOrders();
+  res.json({ orders: getOrders() });
+});
 app.get('/api/transactions', (_req, res) => res.json({ transactions: getTransactions() }));
 app.get('/api/statements/transactions.csv', (_req, res) => {
   const date = new Date().toISOString().slice(0, 10);
