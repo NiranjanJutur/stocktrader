@@ -15,14 +15,24 @@ const STOCKS = [
 }));
 
 const market = new Map(STOCKS.map((stock) => [stock.symbol, stock]));
+const CANDLE_INTERVAL_MS = 15_000;
 const candles = new Map(STOCKS.map((stock) => {
   let price = stock.price * 0.996;
   const history = Array.from({ length: 30 }, (_, index) => {
     const open = round(price);
     price *= 1 + (Math.random() - 0.5) * 0.0016;
     const close = round(price);
-    return { open, close, high: round(Math.max(open, close) * 1.0007), low: round(Math.min(open, close) * 0.9993), timestamp: Date.now() - (30 - index) * 3000 };
+    return {
+      open, close,
+      high: round(Math.max(open, close) * 1.0004),
+      low: round(Math.min(open, close) * 0.9996),
+      timestamp: Math.floor((Date.now() - (29 - index) * CANDLE_INTERVAL_MS) / CANDLE_INTERVAL_MS) * CANDLE_INTERVAL_MS
+    };
   });
+  // Keep the final historical candle connected to the opening live quote.
+  history.at(-1).close = stock.price;
+  history.at(-1).high = Math.max(history.at(-1).high, stock.price);
+  history.at(-1).low = Math.min(history.at(-1).low, stock.price);
   return [stock.symbol, history];
 }));
 
@@ -65,7 +75,15 @@ export function tickMarket() {
     else if (nextPrice <= lowerCircuit) { stock.price = lowerCircuit; stock.circuitStatus = 'LOWER_CIRCUIT'; }
     else stock.price = nextPrice;
     const series = candles.get(stock.symbol);
-    series.push({ open, close: stock.price, high: round(Math.max(open, stock.price) * (1 + Math.random() * 0.0007)), low: round(Math.min(open, stock.price) * (1 - Math.random() * 0.0007)), timestamp: Date.now() });
+    const timestamp = Math.floor(Date.now() / CANDLE_INTERVAL_MS) * CANDLE_INTERVAL_MS;
+    const currentCandle = series.at(-1);
+    if (currentCandle?.timestamp === timestamp) {
+      currentCandle.close = stock.price;
+      currentCandle.high = Math.max(currentCandle.high, stock.price);
+      currentCandle.low = Math.min(currentCandle.low, stock.price);
+    } else {
+      series.push({ open, close: stock.price, high: stock.price, low: stock.price, timestamp });
+    }
     if (series.length > 50) series.shift();
   }
   return getMarket();

@@ -1,5 +1,5 @@
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
-let stocks = []; let pendingOrder = null; let pendingCashAction = null; let refreshBusy = false; let chartType = 'candle'; let chartRange = 24;
+let stocks = []; let pendingOrder = null; let pendingCashAction = null; let refreshBusy = false; let chartType = 'candle'; let chartRange = 20;
 const $ = selector => document.querySelector(selector);
 const request = async (url, options) => { const response = await fetch(url, options); const body = await response.json(); if (!response.ok) throw new Error(body.error); return body; };
 const table = (headers, rows, label) => `<div class="table-wrap"><table><caption class="sr-only">${label}</caption><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${headers.length}" class="empty">Nothing here yet</td></tr>`}</tbody></table></div>`;
@@ -19,8 +19,20 @@ function renderMarket() {
 }
 function renderQuote() { const stock = selectedStock(); const quantity = Number($('#quantity').value) || 0; const limitPrice = Number($('#limit-price').value) || stock?.price; const scheduled = orderType() === 'LIMIT'; $('#quote-label').textContent = scheduled ? 'Limit order value' : 'Estimated value'; $('#quote').textContent = stock ? money.format((scheduled ? limitPrice : stock.price) * quantity) : '—'; $('#order-form .trade-button').firstChild.textContent = selectedSide() === 'BUY' ? 'Review buy ' : 'Review sell '; }
 async function renderChart() {
-  const stock = selectedStock(); if (!stock) return; const response = await request(`/api/market/${stock.symbol}/candles`); const candles = response.candles.slice(-chartRange); const canvas = $('#chart'); const ctx = canvas.getContext('2d'); const { width, height } = canvas; const padding = { top: 20, right: 72, bottom: 30, left: 16 }; const max = Math.max(...candles.map(c => c.high)); const min = Math.min(...candles.map(c => c.low)); const range = Math.max(max - min, 1); const y = value => padding.top + ((max - value) / range) * (height - padding.top - padding.bottom); const chartWidth = width - padding.left - padding.right; const slot = chartWidth / candles.length;
-  ctx.clearRect(0, 0, width, height); ctx.fillStyle = '#091725'; ctx.fillRect(0, 0, width, height); ctx.strokeStyle = '#1d354e'; ctx.lineWidth = 1; ctx.font = '12px system-ui'; ctx.fillStyle = '#7389a2'; for (let i = 0; i < 4; i++) { const value = min + range * i / 3; const lineY = y(value); ctx.beginPath(); ctx.moveTo(padding.left, lineY); ctx.lineTo(width - padding.right, lineY); ctx.stroke(); ctx.fillText(money.format(value), width - padding.right + 10, lineY + 4); }
+  const stock = selectedStock();
+  if (!stock) return;
+  const response = await request(`/api/market/${stock.symbol}/candles`);
+  const candles = response.candles.slice(-chartRange);
+  if (!candles.length) return;
+  const canvas = $('#chart'); const ctx = canvas.getContext('2d'); const { width, height } = canvas;
+  const padding = { top: 20, right: 72, bottom: 30, left: 16 };
+  const max = Math.max(...candles.map(candle => candle.high)); const min = Math.min(...candles.map(candle => candle.low));
+  const range = Math.max(max - min, 1); const y = value => padding.top + ((max - value) / range) * (height - padding.top - padding.bottom);
+  const chartWidth = width - padding.left - padding.right; const slot = chartWidth / candles.length;
+  ctx.clearRect(0, 0, width, height); ctx.fillStyle = '#091725'; ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = '#1d354e'; ctx.lineWidth = 1; ctx.font = '12px system-ui'; ctx.fillStyle = '#7389a2';
+  for (let i = 0; i < 4; i++) { const value = min + range * i / 3; const lineY = y(value); ctx.beginPath(); ctx.moveTo(padding.left, lineY); ctx.lineTo(width - padding.right, lineY); ctx.stroke(); ctx.fillText(money.format(value), width - padding.right + 10, lineY + 4); }
+  candles.forEach((candle, index) => { if (index % Math.max(1, Math.floor((candles.length - 1) / 3)) !== 0 && index !== candles.length - 1) return; const x = padding.left + index * slot + slot / 2; ctx.textAlign = 'center'; ctx.fillStyle = '#7389a2'; ctx.fillText(new Date(candle.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), x, height - 9); }); ctx.textAlign = 'start';
   if (chartType === 'line') { ctx.beginPath(); candles.forEach((candle, index) => { const x = padding.left + index * slot + slot / 2; if (index === 0) ctx.moveTo(x, y(candle.close)); else ctx.lineTo(x, y(candle.close)); }); ctx.strokeStyle = '#56c6fb'; ctx.lineWidth = 2; ctx.stroke(); ctx.lineTo(padding.left + chartWidth, height - padding.bottom); ctx.lineTo(padding.left, height - padding.bottom); ctx.closePath(); ctx.fillStyle = '#56c6fb18'; ctx.fill(); } else { candles.forEach((candle, index) => { const x = padding.left + index * slot + slot / 2; const up = candle.close >= candle.open; ctx.strokeStyle = ctx.fillStyle = up ? '#4ee0aa' : '#ff7185'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y(candle.high)); ctx.lineTo(x, y(candle.low)); ctx.stroke(); const top = y(Math.max(candle.open, candle.close)); ctx.fillRect(x - Math.max(2, slot * .27), top, Math.max(3, slot * .54), Math.max(2, Math.abs(y(candle.open) - y(candle.close)))); }); }
   $('#chart-title').textContent = `${stock.symbol} · ${stock.name} · ${chartType === 'line' ? 'Line' : 'Candles'}`;
 }

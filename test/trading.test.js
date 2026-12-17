@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resetState } from '../src/store.js';
-import { findStock } from '../src/market.js';
+import { findStock, getCandles, tickMarket } from '../src/market.js';
 import { createTransactionStatement, getOrders, getPortfolio, getTransactions, moveCash, placeLimitOrder, placeOrder, processScheduledOrders } from '../src/trading.js';
 
 test('buying updates cash, quantity and average price', () => {
@@ -58,4 +58,14 @@ test('a profitable sale held under one year applies 15 percent STCG tax', () => 
   assert.equal(transaction.realizedProfitLoss, 100);
   assert.equal(transaction.shortTermCapitalGainsTax, 15);
   assert.equal(transaction.netSettlement, stock.price - 15);
+});
+
+test('live chart candles retain their open and aggregate high, low and close', () => {
+  const before = getCandles('RELIANCE').at(-1);
+  tickMarket();
+  const after = getCandles('RELIANCE').at(-1);
+  assert.equal(after.timestamp, before.timestamp);
+  assert.equal(after.open, before.open);
+  assert.ok(after.high >= Math.max(after.open, after.close));
+  assert.ok(after.low <= Math.min(after.open, after.close));
 });
