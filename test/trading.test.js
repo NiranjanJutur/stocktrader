@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resetState } from '../src/store.js';
 import { findStock } from '../src/market.js';
-import { getPortfolio, moveCash, placeOrder } from '../src/trading.js';
+import { createTransactionStatement, getOrders, getPortfolio, moveCash, placeLimitOrder, placeOrder, processScheduledOrders } from '../src/trading.js';
 
 test('buying updates cash, quantity and average price', () => {
   resetState();
@@ -25,4 +25,25 @@ test('virtual cash can be deposited and withdrawn with validation', () => {
   moveCash({ action: 'WITHDRAW', amount: 1250 });
   assert.equal(getPortfolio().cash, 103750);
   assert.throws(() => moveCash({ action: 'WITHDRAW', amount: 200000 }), /Insufficient virtual cash/);
+});
+
+test('scheduled limit order executes only after its scheduled time when the limit is met', () => {
+  resetState();
+  const executeAt = new Date(Date.now() + 2000);
+  const order = placeLimitOrder({ symbol: 'ITC', side: 'BUY', quantity: 2, limitPrice: 100000, executeAt: executeAt.toISOString() });
+  assert.equal(order.status, 'SCHEDULED');
+  processScheduledOrders(new Date(Date.now() + 1000));
+  assert.equal(getOrders()[0].status, 'SCHEDULED');
+  processScheduledOrders(new Date(Date.now() + 3000));
+  assert.equal(getOrders()[0].status, 'EXECUTED');
+  assert.equal(getPortfolio().holdings[0].quantity, 2);
+});
+
+test('transaction statement exports CSV columns and executed transactions', () => {
+  resetState();
+  placeOrder({ symbol: 'ITC', side: 'BUY', quantity: 1 });
+  const statement = createTransactionStatement();
+  assert.match(statement, /Transaction ID/);
+  assert.match(statement, /"ITC"/);
+  assert.match(statement, /"MARKET"/);
 });

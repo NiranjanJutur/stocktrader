@@ -21,35 +21,70 @@ function validateOrder(input) {
   return { stock, symbol, side, quantity };
 }
 
-export function placeOrder(input) {
-  const { stock, symbol, side, quantity } = validateOrder(input);
-  const state = loadState();
+function executeOrder(state, order, stock, timestamp = new Date().toISOString()) {
   const price = stock.price;
-  const value = round(price * quantity);
-  const holding = state.holdings[symbol] || { symbol, name: stock.name, sector: stock.sector, quantity: 0, averagePrice: 0 };
-
-  if (side === 'BUY') {
+  const value = round(price * order.quantity);
+  const holding = state.holdings[order.symbol] || { symbol: order.symbol, name: stock.name, sector: stock.sector, quantity: 0, averagePrice: 0 };
+  let realizedProfitLoss = 0;
+  if (order.side === 'BUY') {
     if (state.cash < value) throw new TradingError('Insufficient virtual cash.');
-    const newQuantity = holding.quantity + quantity;
+    const newQuantity = holding.quantity + order.quantity;
     holding.averagePrice = round(((holding.quantity * holding.averagePrice) + value) / newQuantity);
     holding.quantity = newQuantity;
     state.cash = round(state.cash - value);
-    state.holdings[symbol] = holding;
+    state.holdings[order.symbol] = holding;
   } else {
-    if (holding.quantity < quantity) throw new TradingError('Insufficient shares to sell.');
+    if (holding.quantity < order.quantity) throw new TradingError('Insufficient shares to sell.');
+    realizedProfitLoss = round((price - holding.averagePrice) * order.quantity);
     state.cash = round(state.cash + value);
-    state.realizedProfitLoss = round(state.realizedProfitLoss + ((price - holding.averagePrice) * quantity));
-    holding.quantity -= quantity;
-    if (holding.quantity === 0) delete state.holdings[symbol];
-    else state.holdings[symbol] = holding;
+    state.realizedProfitLoss = round(state.realizedProfitLoss + realizedProfitLoss);
+    holding.quantity -= order.quantity;
+    if (holding.quantity === 0) delete state.holdings[order.symbol];
+    else state.holdings[order.symbol] = holding;
   }
+  Object.assign(order, { name: stock.name, type: order.type || 'MARKET', price, value, status: 'EXECUTED', executedAt: timestamp, timestamp });
+  state.transactions.unshift({ ...order, realizedProfitLoss });
+  return order;
+}
 
-  const timestamp = new Date().toISOString();
-  const order = { id: crypto.randomUUID(), symbol, name: stock.name, side, quantity, price, value, status: 'EXECUTED', timestamp };
+export function placeOrder(input) {
+  const { stock, symbol, side, quantity } = validateOrder(input);
+  const state = loadState();
+  const order = { id: crypto.randomUUID(), symbol, side, quantity, type: 'MARKET', status: 'PENDING', createdAt: new Date().toISOString() };
+  executeOrder(state, order, stock);
   state.orders.unshift(order);
-  state.transactions.unshift({ ...order, realizedProfitLoss: side === 'SELL' ? round((price - holding.averagePrice) * quantity) : 0 });
   saveState(state);
   return order;
+}
+
+export function placeLimitOrder(input) {
+  const { stock, symbol, side, quantity } = validateOrder(input);
+  const limitPrice = Number(input.limitPrice);
+  const scheduledFor = new Date(input.executeAt);
+  if (!Number.isFinite(limitPrice) || limitPrice <= 0) throw new TradingError('limitPrice must be greater than zero.');
+  if (Number.isNaN(scheduledFor.getTime()) || scheduledFor.getTime() <= Date.now()) throw new TradingError('Choose a future execution time.');
+  const state = loadState();
+  const order = { id: crypto.randomUUID(), symbol, name: stock.name, side, quantity, type: 'LIMIT', limitPrice: round(limitPrice), scheduledFor: scheduledFor.toISOString(), status: 'SCHEDULED', createdAt: new Date().toISOString() };
+  state.orders.unshift(order);
+  saveState(state);
+  return order;
+}
+
+export function processScheduledOrders(now = new Date()) {
+  const state = loadState();
+  const dueOrders = state.orders.filter((order) => order.status === 'SCHEDULED' && new Date(order.scheduledFor) <= now);
+  for (const order of dueOrders) {
+    const stock = findStock(order.symbol);
+    const priceMatches = order.side === 'BUY' ? stock.price <= order.limitPrice : stock.price >= order.limitPrice;
+    if (!priceMatches) {
+      Object.assign(order, { status: 'EXPIRED', processedAt: now.toISOString(), reason: 'Limit price was not met at the scheduled execution time.' });
+      continue;
+    }
+    try { executeOrder(state, order, stock, now.toISOString()); }
+    catch (error) { Object.assign(order, { status: 'REJECTED', processedAt: now.toISOString(), reason: error.message }); }
+  }
+  if (dueOrders.length) saveState(state);
+  return dueOrders;
 }
 
 export function getPortfolio() {
@@ -63,20 +98,19 @@ export function getPortfolio() {
   });
   const investment = round(holdings.reduce((sum, holding) => sum + holding.currentValue, 0));
   const totalProfitLoss = round(holdings.reduce((sum, holding) => sum + holding.unrealizedProfitLoss, state.realizedProfitLoss));
-  return {
-    cash: state.cash,
-    investment,
-    totalValue: round(state.cash + investment),
-    realizedProfitLoss: state.realizedProfitLoss,
-    unrealizedProfitLoss: round(totalProfitLoss - state.realizedProfitLoss),
-    totalProfitLoss,
-    holdings
-  };
+  return { cash: state.cash, investment, totalValue: round(state.cash + investment), realizedProfitLoss: state.realizedProfitLoss, unrealizedProfitLoss: round(totalProfitLoss - state.realizedProfitLoss), totalProfitLoss, holdings };
 }
 
 export function getOrders() { return loadState().orders; }
 export function getTransactions() { return loadState().transactions; }
 export function getCashMovements() { return loadState().cashMovements; }
+
+export function createTransactionStatement() {
+  const header = ['Transaction ID', 'Executed at', 'Side', 'Order type', 'Symbol', 'Company', 'Quantity', 'Price (INR)', 'Value (INR)', 'Realised P/L (INR)'];
+  const escape = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+  const rows = getTransactions().map((transaction) => [transaction.id, transaction.executedAt || transaction.timestamp, transaction.side, transaction.type || 'MARKET', transaction.symbol, transaction.name, transaction.quantity, transaction.price, transaction.value, transaction.realizedProfitLoss].map(escape).join(','));
+  return [header.map(escape).join(','), ...rows].join('\n');
+}
 
 export function moveCash(input) {
   const action = String(input.action || '').toUpperCase();
