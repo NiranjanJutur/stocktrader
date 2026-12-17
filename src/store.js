@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const dataDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data');
+// Vercel makes the deployed bundle read-only. `/tmp` is writable during a
+// serverless instance lifetime; local development continues to use `data/`.
+const dataDirectory = process.env.VERCEL
+  ? path.join('/tmp', 'market-watch')
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data');
 const dataFile = path.join(dataDirectory, 'market-watch.json');
 const startingState = {
   cash: 100000,

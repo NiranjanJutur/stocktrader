@@ -15,7 +15,7 @@ The app starts each new data store with ₹1,00,000 virtual cash. Mock market pr
 
 ## Vercel note
 
-The application includes a Vercel serverless entry point. Vercel does not provide durable local files, so its default JSON storage is suitable only for a demo deployment. Use a hosted database or KV store before relying on wallet, portfolio, and order history in production.
+The application includes a Vercel serverless entry point. On Vercel it uses the writable `/tmp` area, so it can process demo trades without filesystem errors. That area is not durable across serverless instance restarts; use a hosted database or KV store before relying on wallet, portfolio, and order history in production.
 
 ## Scheduled limit orders and statements
 
