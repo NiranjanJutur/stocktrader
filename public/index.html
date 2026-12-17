@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07111f" />
+    <title>Market Watch</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="Market Watch dashboard"><span class="brand-mark">MW</span><span><small>VIRTUAL TRADING</small><strong>Market Watch</strong></span></a>
+      <div class="topbar-status"><span class="live"><i></i> Market live</span><span id="clock">Connecting…</span></div>
+    </header>
+    <main id="top">
+      <section class="hero"><div><p class="eyebrow">PRACTISE WITHOUT RISK</p><h1>Trade the market.<br><em>Learn the flow.</em></h1><p>Live mock quotes, virtual cash and a complete portfolio view.</p></div><div class="hero-actions"><button class="secondary" id="refresh-button" type="button">↻ Refresh prices</button><a href="#trade" class="primary-link">Place a trade <span>→</span></a></div></section>
+      <section class="wallet-bar"><div><span class="eyebrow">VIRTUAL WALLET</span><b id="wallet-balance">₹0.00</b><small>Available to trade</small></div><div><button class="wallet-button deposit" data-cash-action="DEPOSIT" type="button">＋ Add money</button><button class="wallet-button withdraw" data-cash-action="WITHDRAW" type="button">− Withdraw</button></div></section>
+      <section class="summary" id="summary" aria-label="Portfolio summary"></section>
+      <section class="dashboard-grid">
+        <section class="panel market-panel"><div class="panel-head"><div><p class="eyebrow">LIVE QUOTES</p><h2>Market watch</h2></div><span class="update-note">Updates every 3 seconds</span></div><label class="search"><span>⌕</span><input id="search" type="search" placeholder="Search stock or sector" autocomplete="off" /></label><div id="market"></div></section>
+        <aside class="panel trade-panel" id="trade"><div class="panel-head"><div><p class="eyebrow">ORDER TICKET</p><h2>Place a trade</h2></div><span class="secure">Virtual cash</span></div><form id="order-form"><label>Stock <select id="symbol" required></select></label><label>Action <span class="segmented"><input type="radio" name="side" value="BUY" checked /><span>Buy</span><input type="radio" name="side" value="SELL" /><span>Sell</span></span></label><label>Quantity <div class="stepper"><button type="button" class="step" data-step="-1" aria-label="Decrease quantity">−</button><input id="quantity" type="number" min="1" value="1" required /><button type="button" class="step" data-step="1" aria-label="Increase quantity">+</button></div></label><div class="trade-preview"><span>Estimated value</span><b id="quote">—</b></div><button class="trade-button" type="submit">Review order <span>→</span></button><p id="message" role="status" aria-live="polite"></p></form></aside>
+      </section>
+      <section class="panel chart-panel"><div class="panel-head chart-head"><div><p class="eyebrow">TRADING VIEW</p><h2 id="chart-title">Select a stock</h2></div><div class="chart-controls"><div class="view-switch" aria-label="Chart view"><button class="active" data-chart-type="candle" type="button">Candles</button><button data-chart-type="line" type="button">Line</button></div><div class="time-switch" aria-label="Chart timeframe"><button data-chart-range="12" type="button">1m</button><button class="active" data-chart-range="24" type="button">5m</button><button data-chart-range="36" type="button">15m</button><button data-chart-range="50" type="button">All</button></div></div></div><canvas id="chart" width="1120" height="310" aria-label="Candlestick chart"></canvas></section>
+      <section class="lower-grid"><section class="panel"><div class="panel-head"><div><p class="eyebrow">YOUR POSITIONS</p><h2>Portfolio</h2></div><span id="holdings-count"></span></div><div id="holdings"></div></section><section class="panel"><div class="panel-head"><div><p class="eyebrow">DIVERSIFICATION</p><h2>Sector allocation</h2></div></div><div id="sectors"></div></section></section>
+      <section class="lower-grid"><section class="panel"><div class="panel-head"><div><p class="eyebrow">LATEST ACTIVITY</p><h2>Orders</h2></div></div><div id="orders"></div></section><section class="panel"><div class="panel-head"><div><p class="eyebrow">AUDIT TRAIL</p><h2>Transaction history</h2></div></div><div id="transactions"></div></section></section>
+    </main>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <dialog id="review-dialog"><form method="dialog" class="review-card"><button class="close" value="cancel" aria-label="Close review">×</button><p class="eyebrow">REVIEW MARKET ORDER</p><h2 id="review-title">Order details</h2><div id="review-details" class="review-details"></div><p class="review-note">This virtual market order executes at the currently displayed mock price.</p><div class="review-actions"><button class="secondary" value="cancel">Cancel</button><button class="trade-button" id="confirm-order" value="confirm">Execute order</button></div></form></dialog>
+    <dialog id="cash-dialog"><form method="dialog" class="review-card" id="cash-form"><button class="close" value="cancel" aria-label="Close wallet">×</button><p class="eyebrow" id="cash-eyebrow">VIRTUAL WALLET</p><h2 id="cash-title">Add money</h2><label class="money-input">Amount <input id="cash-amount" type="number" min="1" step="1" placeholder="5000" required /></label><p class="review-note" id="cash-note">This changes only your virtual trading balance.</p><div class="review-actions"><button class="secondary" value="cancel">Cancel</button><button class="trade-button" id="confirm-cash" value="confirm">Continue</button></div></form></dialog>
+    <dialog id="receipt-dialog"><form method="dialog" class="review-card receipt"><div class="receipt-icon">✓</div><p class="eyebrow">ORDER EXECUTED</p><h2 id="receipt-title">Order complete</h2><div id="receipt-details" class="review-details"></div><button class="trade-button" value="close">Done</button></form></dialog>
+    <script src="/app.js"></script>
+  </body>
+</html>
